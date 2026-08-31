@@ -1,0 +1,111 @@
+name: CI Pipeline — Urban Mobility Platform
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # ─────────────────────────────────────────────
+  # Lint & Code Quality
+  # ─────────────────────────────────────────────
+  lint:
+    name: Lint & Format Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.11"
+
+      - name: Install linting tools
+        run: |
+          pip install flake8 black isort
+
+      - name: Check formatting (black)
+        run: black --check --diff ingestion/ ml/ dashboard/
+        continue-on-error: true
+
+      - name: Lint (flake8)
+        run: flake8 ingestion/ ml/ dashboard/ --max-line-length=120 --ignore=E501,W503
+        continue-on-error: true
+
+  # ─────────────────────────────────────────────
+  # Unit Tests
+  # ─────────────────────────────────────────────
+  test:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.11"
+
+      - name: Cache pip dependencies
+        uses: actions/cache@v3
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('requirements.txt') }}
+
+      - name: Install dependencies
+        run: |
+          pip install pandas numpy scikit-learn xgboost joblib pytest pytest-cov
+
+      - name: Run tests
+        run: |
+          pytest tests/ -v --cov=ingestion --cov=ml --cov-report=xml
+        continue-on-error: true
+
+  # ─────────────────────────────────────────────
+  # Data Generation Smoke Test
+  # ─────────────────────────────────────────────
+  data_smoke_test:
+    name: Data Generation Smoke Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.11"
+
+      - name: Install core dependencies
+        run: pip install pandas numpy faker
+
+      - name: Run data generation (small)
+        run: |
+          python -c "
+          import sys
+          sys.path.insert(0, '.')
+          from ingestion.generate_synthetic_data import generate_rideshare_trips, generate_db_delays
+          trips = generate_rideshare_trips(1000)
+          delays = generate_db_delays(500)
+          assert len(trips) == 1000, f'Expected 1000 trips, got {len(trips)}'
+          assert len(delays) == 500, f'Expected 500 delays, got {len(delays)}'
+          assert 'trip_id' in trips.columns
+          assert 'fare_eur' in trips.columns
+          assert trips['fare_eur'].gt(0).all(), 'All fares should be positive'
+          print('✅ Data generation smoke test PASSED')
+          "
+
+  # ─────────────────────────────────────────────
+  # Docker Build Test
+  # ─────────────────────────────────────────────
+  docker_build:
+    name: Docker Build Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -f docker/Dockerfile.python -t urban-mobility:test .
+
+      - name: Test image runs
+        run: docker run --rm urban-mobility:test python -c "import pandas; import streamlit; print('Image OK')"

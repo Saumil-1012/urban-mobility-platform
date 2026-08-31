@@ -1,0 +1,58 @@
+# Environment
+.env
+*.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+*.egg
+venv/
+.venv/
+env/
+
+# Data files (large - don't commit)
+data/*.csv
+data/*.parquet
+
+# ML Models (large - use Git LFS or store separately)
+ml/models/*.joblib
+ml/models/*.pkl
+ml/plots/*.png
+
+# dbt
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+
+# Airflow
+airflow/logs/
+airflow/__pycache__/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker volumes
+postgres_data/
+
+# Test coverage
+.coverage
+htmlcov/
+.pytest_cache/
+coverage.xml

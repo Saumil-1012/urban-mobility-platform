@@ -1,0 +1,38 @@
+version: 2
+
+sources:
+  - name: raw
+    schema: raw
+    description: "Raw ingested data — rideshare trips and Deutsche Bahn delays"
+    tables:
+      - name: rideshare_trips
+        description: "Raw rideshare trip records including status, fare, distance"
+        columns:
+          - name: trip_id
+            description: "Unique trip identifier"
+            tests:
+              - unique
+              - not_null
+          - name: fare_eur
+            description: "Trip fare in Euros"
+            tests:
+              - not_null
+          - name: status
+            description: "Trip outcome status"
+            tests:
+              - accepted_values:
+                  values: ['Completed', 'Driver Cancelled', 'Customer Cancelled', 'Incomplete']
+
+      - name: db_delays
+        description: "Raw Deutsche Bahn delay records by route"
+        columns:
+          - name: delay_id
+            description: "Unique delay record identifier"
+            tests:
+              - unique
+              - not_null
+          - name: delay_minutes
+            description: "Delay duration in minutes (>= 0)"
+
+      - name: hourly_aggregates
+        description: "Pre-aggregated hourly demand + delay data for ML"

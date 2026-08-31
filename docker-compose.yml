@@ -1,0 +1,107 @@
+version: "3.9"
+
+services:
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: mobility_postgres
+    environment:
+      POSTGRES_DB: urban_mobility
+      POSTGRES_USER: mobility_user
+      POSTGRES_PASSWORD: mobility_pass
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mobility_user -d urban_mobility"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  # Data Generation + Load (runs once on startup)
+  data_init:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.python
+    container_name: mobility_data_init
+    command: >
+      bash -c "
+        echo 'Generating synthetic data...' &&
+        python ingestion/generate_synthetic_data.py &&
+        echo 'Waiting for Postgres...' &&
+        sleep 10 &&
+        echo 'Loading data to Postgres...' &&
+        python ingestion/db_loader.py &&
+        echo 'Data init complete!'
+      "
+    volumes:
+      - ./:/app
+      - ./data:/app/data
+    working_dir: /app
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: urban_mobility
+      POSTGRES_USER: mobility_user
+      POSTGRES_PASSWORD: mobility_pass
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Streamlit Dashboard
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.python
+    container_name: mobility_dashboard
+    command: streamlit run dashboard/app.py --server.port=8501 --server.address=0.0.0.0
+    volumes:
+      - ./:/app
+      - ./data:/app/data
+    working_dir: /app
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: urban_mobility
+      POSTGRES_USER: mobility_user
+      POSTGRES_PASSWORD: mobility_pass
+    ports:
+      - "8501:8501"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Apache Airflow
+  airflow:
+    image: apache/airflow:2.8.0-python3.11
+    container_name: mobility_airflow
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://mobility_user:mobility_pass@postgres:5432/urban_mobility
+      AIRFLOW__CORE__FERNET_KEY: "ZmDfcTF7_60GrrY167zsiPd67pEvs0aGOv2oasOM1Pg="
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+      AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "True"
+      _AIRFLOW_DB_UPGRADE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: admin
+      _AIRFLOW_WWW_USER_PASSWORD: admin123
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow/plugins:/opt/airflow/plugins
+      - airflow_logs:/opt/airflow/logs
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: standalone
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  airflow_logs:

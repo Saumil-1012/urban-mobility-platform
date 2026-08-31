@@ -1,0 +1,39 @@
+version: 2
+
+models:
+  - name: fct_trips
+    description: "Fact table: one row per trip, enriched with delay context"
+    columns:
+      - name: trip_id
+        tests:
+          - unique
+          - not_null
+      - name: fare_eur
+        tests:
+          - not_null
+      - name: status
+        tests:
+          - accepted_values:
+              values: ['Completed', 'Driver Cancelled', 'Customer Cancelled', 'Incomplete']
+      - name: vehicle_type
+        tests:
+          - accepted_values:
+              values: ['Economy', 'Comfort', 'Premium', 'XL']
+
+  - name: agg_hourly_demand
+    description: "Hourly demand aggregation by city — ML features + dashboard"
+    columns:
+      - name: completion_rate_pct
+        tests:
+          - not_null
+      - name: total_trips
+        tests:
+          - not_null
+
+  - name: agg_city_performance
+    description: "City-level KPI summary"
+    columns:
+      - name: city
+        tests:
+          - unique
+          - not_null
